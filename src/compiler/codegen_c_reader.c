@@ -423,11 +423,11 @@ static void gen_scan(fb_output_t *out)
         "static inline size_t N ## _vec_scan_by_ ## NK(N ## _vec_t vec__tmp, const char *s__tmp)\\\n"
         "__%sscan_by_string_field(0, N ## _vec_len(vec__tmp), N ## _ ## NK ## _get, vec__tmp, N ## _vec_at, N ## _vec_len, s__tmp)\\\n"
         "static inline size_t N ## _vec_scan_n_by_ ## NK(N ## _vec_t vec__tmp, const char *s__tmp, size_t n__tmp)\\\n"
-        "__%sscan_by_string_n_field(0, N ## _vec_len(vec__tmp), N ## _ ## NK ## _get, vec__tmp, N ## _vec_at, N ## _vec_len, s__tmp, n__tmp)\\\n"
+        "__%sfind_by_string_n_field(0, N ## _vec_len(vec__tmp), N ## _ ## NK ## _get, vec__tmp, N ## _vec_at, N ## _vec_len, s__tmp, n__tmp)\\\n"
         "static inline size_t N ## _vec_scan_ex_by_ ## NK(N ## _vec_t vec__tmp, size_t begin__tmp, size_t end__tmp, const char *s__tmp)\\\n"
         "__%sscan_by_string_field(begin__tmp, __%smin(end__tmp, N ## _vec_len(vec__tmp)), N ## _ ## NK ## _get, vec__tmp, N ## _vec_at, N ## _vec_len, s__tmp)\\\n"
         "static inline size_t N ## _vec_scan_ex_n_by_ ## NK(N ## _vec_t vec__tmp, size_t begin__tmp, size_t end__tmp, const char *s__tmp, size_t n__tmp)\\\n"
-        "__%sscan_by_string_n_field(begin__tmp, __%smin( end__tmp, N ## _vec_len(vec__tmp)), N ## _ ## NK ## _get, vec__tmp, N ## _vec_at, N ## _vec_len, s__tmp, n__tmp)\\\n"
+        "__%sfind_by_string_n_field(begin__tmp, __%smin( end__tmp, N ## _vec_len(vec__tmp)), N ## _ ## NK ## _get, vec__tmp, N ## _vec_at, N ## _vec_len, s__tmp, n__tmp)\\\n"
         "static inline size_t N ## _vec_rscan_by_ ## NK(N ## _vec_t vec__tmp, const char *s__tmp)\\\n"
         "__%srscan_by_string_field(0, N ## _vec_len(vec__tmp), N ## _ ## NK ## _get, vec__tmp, N ## _vec_at, N ## _vec_len, s__tmp)\\\n"
         "static inline size_t N ## _vec_rscan_n_by_ ## NK(N ## _vec_t vec__tmp, const char *s__tmp, size_t n__tmp)\\\n"
@@ -436,7 +436,7 @@ static void gen_scan(fb_output_t *out)
         "__%srscan_by_string_field(begin__tmp, __%smin(end__tmp, N ## _vec_len(vec__tmp)), N ## _ ## NK ## _get, vec__tmp, N ## _vec_at, N ## _vec_len, s__tmp)\\\n"
         "static inline size_t N ## _vec_rscan_ex_n_by_ ## NK(N ## _vec_t vec__tmp, size_t begin__tmp, size_t end__tmp, const char *s__tmp, size_t n__tmp)\\\n"
         "__%srscan_by_string_n_field(begin__tmp, __%smin( end__tmp, N ## _vec_len(vec__tmp)), N ## _ ## NK ## _get, vec__tmp, N ## _vec_at, N ## _vec_len, s__tmp, n__tmp)\n",
-        nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc);
+        nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc);
     fprintf(out->fp,
         "#define __%sdefine_default_scan_by_scalar_field(N, NK, TK)\\\n"
         "static inline size_t N ## _vec_scan(N ## _vec_t vec__tmp, TK key__tmp)\\\n"
@@ -834,10 +834,7 @@ static void gen_helpers(fb_output_t *out)
             "static inline size_t %sstring_vec_rscan_ex_n(%sstring_vec_t vec, size_t begin, size_t end, const char *s, size_t n)\n"
             "__%srscan_by_string_n_field(begin, __%smin(end, %sstring_vec_len(vec)), __%sidentity, vec, %sstring_vec_at, %sstring_vec_len, s, n)\n",
             nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc,
-            nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc,
-            nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc,
-            nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc,
-            nsc, nsc, nsc, nsc);
+            nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc, nsc);
     if (out->opts->cgen_sort) {
         fprintf(out->fp, "__%sdefine_string_sort()\n", nsc);
     }
@@ -1302,41 +1299,27 @@ static void gen_struct(fb_output_t *out, fb_compound_type_t *ct)
             tname_ns = scalar_type_ns(member->type.st, nsc);
             tname = scalar_type_name(member->type.st);
             tname_prefix = scalar_type_prefix(member->type.st);
-            fprintf(out->fp,
-                "__%sdefine_struct_scalar_field(%s, %.*s, %s%s, %s%s)\n",
-                nsc, snt.text, n, s, nsc, tname_prefix, tname_ns, tname);
-            if (!out->opts->allow_scan_for_all_fields && (member->metadata_flags & fb_f_key)) {
+            if (member->bit_width > 0) {
+                // Bit field accessor: mask and shift
                 fprintf(out->fp,
-                        "__%sdefine_scan_by_scalar_field(%s, %.*s, %s%s)\n",
-                        nsc, snt.text, n, s, tname_ns, tname);
-            }
-            if (member->metadata_flags & fb_f_key) {
-                if (!is_primary_key) {
-                    fprintf(out->fp, "/* Note: this is not the primary key field on this struct. */\n");
-                }
-                fprintf(out->fp,     "/* Note: find only works on vectors sorted by this field. */\n");
+                    "static inline uint%u_t %s_get_%.*s(const %s_t *obj) { return (obj->%.*s) & ((1U << %u) - 1); }\n",
+                    (unsigned)(member->bit_width <= 8 ? 8 : member->bit_width <= 16 ? 16 : 32),
+                    snt.text, n, s, snt.text, n, s, member->bit_width);
+            } else if (member->endian == 1) {
+                // Little endian accessor
                 fprintf(out->fp,
-                        "__%sdefine_find_by_scalar_field(%s, %.*s, %s%s)\n",
-                        nsc, snt.text, n, s, tname_ns, tname);
-                if (out->opts->cgen_sort) {
-                    fprintf(out->fp,
-                        "__%sdefine_struct_sort_by_scalar_field(%s, %.*s, %s%s, %s_t)\n",
-                        nsc, snt.text, n, s, tname_ns, tname, snt.text);
-                }
-                if (is_primary_key) {
-                    fprintf(out->fp,
-                        "__%sdefine_default_find_by_scalar_field(%s, %.*s, %s%s)\n",
-                        nsc, snt.text, n, s, tname_ns, tname);
-                    fprintf(out->fp,
-                        "__%sdefine_default_scan_by_scalar_field(%s, %.*s, %s%s)\n",
-                        nsc, snt.text, n, s, tname_ns, tname);
-                    if (out->opts->cgen_sort) {
-                        fprintf(out->fp,
-                            "#define %s_vec_sort %s_vec_sort_by_%.*s\n",
-                            snt.text, snt.text, n, s);
-                    }
-                }
-                current_key_processed = 1;
+                    "static inline %s%s %s_get_%.*s(const %s_t *obj) { return flatbuffers_le_to_native(obj->%.*s); }\n",
+                    tname_ns, tname, snt.text, n, s, snt.text, n, s);
+            } else if (member->endian == 2) {
+                // Big endian accessor
+                fprintf(out->fp,
+                    "static inline %s%s %s_get_%.*s(const %s_t *obj) { return flatbuffers_be_to_native(obj->%.*s); }\n",
+                    tname_ns, tname, snt.text, n, s, snt.text, n, s);
+            } else {
+                // Default accessor
+                fprintf(out->fp,
+                    "static inline %s%s %s_get_%.*s(const %s_t *obj) { return obj->%.*s; }\n",
+                    tname_ns, tname, snt.text, n, s, snt.text, n, s);
             }
             break;
         case vt_fixed_array_compound_type_ref:
@@ -1407,441 +1390,6 @@ static void gen_struct(fb_output_t *out, fb_compound_type_t *ct)
                 break;
             }
 
-        }
-        if ((member->metadata_flags & fb_f_key) && !current_key_processed) {
-            fprintf(out->fp,
-                "/* Note: field has key, but there is no support for find by fields of this type. */\n");
-            /*
-             * If the first key already exists, but was for an unsupported
-             * type, we do not map the next possible key to generic find.
-             */
-        }
-    }
-    fprintf(out->fp, "\n");
-}
-
-/*
- * Enums are integers, but we cannot control the size.
- * To produce a typesafe and portable result, we generate constants
- * instead.
- */
-static void gen_enum(fb_output_t *out, fb_compound_type_t *ct)
-{
-    fb_member_t *member;
-    fb_symbol_t *sym;
-    const char *tname, *tname_ns, *s, *kind;
-    fb_literal_t literal;
-    int n, w;
-    int is_union;
-    fb_scoped_name_t snt;
-    const char *nsc = out->nsc;
-
-    fb_clear(snt);
-
-    assert(ct->symbol.kind == fb_is_enum || ct->symbol.kind == fb_is_union);
-    assert(ct->type.type == vt_scalar_type);
-
-    tname_ns = scalar_type_ns(ct->type.st, nsc);
-    tname = scalar_type_name(ct->type.st);
-
-    w = (int)ct->size * 8;
-
-    is_union = ct->symbol.kind != fb_is_enum;
-    kind = is_union ? "union_type" : "enum";
-    fb_compound_name(ct, &snt);
-    print_doc(out, "", ct->doc);
-    fprintf(out->fp,
-            "typedef %s%s %s_%s_t;\n",
-            tname_ns, tname, snt.text, kind);
-    fprintf(out->fp,
-            "__%sdefine_integer_type(%s, %s_%s_t, %u)\n",
-            nsc, snt.text, snt.text, kind, w);
-    if (is_union) {
-        fprintf(out->fp,
-            "__%sdefine_union(%s, %s)\n",
-            nsc, nsc, snt.text);
-    }
-    for (sym = ct->members; sym; sym = sym->link) {
-        member = (fb_member_t *)sym;
-        print_doc(out, "", member->doc);
-        symbol_name(&member->symbol, &n, &s);
-        print_literal(ct->type.st, &member->value, literal);
-        /*
-         * This must be a define, not a static const integer, otherwise it
-         * won't work in switch statements - except with GNU extensions.
-         */
-        fprintf(out->fp,
-                "#define %s_%.*s ((%s_%s_t)%s)\n",
-                snt.text, n, s, snt.text, kind, literal);
-    }
-    fprintf(out->fp, "\n");
-
-    if (is_union) {
-        fprintf(out->fp, "static inline const char *%s_type_name(%s_union_type_t type)\n"
-                "{\n",
-                snt.text, snt.text);
-    } else {
-        fprintf(out->fp, "static inline const char *%s_name(%s_enum_t value)\n"
-                "{\n",
-                snt.text, snt.text);
-    }
-
-
-    if (is_union) {
-        fprintf(out->fp, "    switch (type) {\n");
-    } else {
-        fprintf(out->fp, "    switch (value) {\n");
-    }
-    for (sym = ct->members; sym; sym = sym->link) {
-        member = (fb_member_t *)sym;
-        symbol_name(&member->symbol, &n, &s);
-        if (sym->flags & fb_duplicate) {
-            fprintf(out->fp,
-                    "    /* case %s_%.*s: return \"%.*s\"; (duplicate) */\n",
-                    snt.text, n, s, n, s);
-        } else {
-            fprintf(out->fp,
-                    "    case %s_%.*s: return \"%.*s\";\n",
-                    snt.text, n, s, n, s);
-        }
-    }
-    fprintf(out->fp,
-            "    default: return \"\";\n"
-            "    }\n"
-            "}\n");
-    fprintf(out->fp, "\n");
-
-    if (is_union) {
-        fprintf(out->fp, "static inline int %s_is_known_type(%s_union_type_t type)\n"
-                "{\n",
-                snt.text, snt.text);
-    } else {
-        fprintf(out->fp, "static inline int %s_is_known_value(%s_enum_t value)\n"
-                "{\n",
-                snt.text, snt.text);
-    }
-    if (is_union) {
-        fprintf(out->fp, "    switch (type) {\n");
-    } else {
-        fprintf(out->fp, "    switch (value) {\n");
-    }
-    for (sym = ct->members; sym; sym = sym->link) {
-        member = (fb_member_t *)sym;
-        symbol_name(&member->symbol, &n, &s);
-        if (sym->flags & fb_duplicate) {
-            fprintf(out->fp,
-                    "    /* case %s_%.*s: return 1; (duplicate) */\n",
-                    snt.text, n, s);
-        } else {
-            fprintf(out->fp,
-                    "    case %s_%.*s: return 1;\n",
-                    snt.text, n, s);
-        }
-    }
-    fprintf(out->fp,
-            "    default: return 0;\n"
-            "    }\n"
-            "}\n");
-    fprintf(out->fp, "\n");
-
-}
-
-static void gen_nested_root(fb_output_t *out, fb_symbol_t *root_type, fb_symbol_t *container, fb_symbol_t *member)
-{
-    const char *s;
-    int n;
-    const char *kind;
-    const char *nsc = out->nsc;
-    fb_scoped_name_t snt;
-    fb_scoped_name_t snc;
-
-    fb_clear(snt);
-    fb_clear(snc);
-    if (!root_type) {
-        return;
-    }
-    /*
-     * Current flatc compiler only accepts tables, but here we support
-     * both tables and structs in so far the parser and analyzer
-     * allows for it.
-     */
-    switch (root_type->kind) {
-    case fb_is_table:
-        kind = "table_";
-        break;
-    case fb_is_struct:
-        kind = "struct_";
-        break;
-    default:
-        gen_panic(out, "internal error: roots can only be structs or tables");
-        return;
-    }
-    fb_compound_name((fb_compound_type_t *)root_type, &snt);
-    assert(container->kind == fb_is_table);
-    fb_compound_name((fb_compound_type_t *)container, &snc);
-    symbol_name(member, &n, &s);
-    fprintf(out->fp, "__%snested_buffer_as_root(%s, %.*s, %s, %s)\n", nsc, snc.text, n, s, snt.text, kind);
-}
-
-static void gen_table(fb_output_t *out, fb_compound_type_t *ct)
-{
-    fb_member_t *member;
-    fb_symbol_t *sym;
-    const char *s, *tname, *tname_ns, *tname_prefix;
-    int n, r;
-    int is_primary_key, current_key_processed;
-    const char *nsc = out->nsc;
-    fb_scoped_name_t snt;
-    fb_scoped_name_t snref;
-    fb_literal_t literal;
-    int is_optional;
-
-    assert(ct->symbol.kind == fb_is_table);
-
-    fb_clear(snt);
-    fb_clear(snref);
-
-    fprintf(out->fp, "\n");
-    fb_compound_name(ct, &snt);
-    print_doc(out, "", ct->doc);
-    fprintf(out->fp,
-            /*
-             * We don't really need the struct, but it provides better
-             * type safety than a typedef void *.
-             */
-            "struct %s_table { uint8_t unused__; };\n"
-            "\n",
-            snt.text);
-    fprintf(out->fp,
-            "static inline size_t %s_vec_len(%s_vec_t vec)\n"
-            "__%svec_len(vec)\n",
-            snt.text, snt.text, nsc);
-    fprintf(out->fp,
-            "static inline %s_table_t %s_vec_at(%s_vec_t vec, size_t i)\n"
-            "__%soffset_vec_at(%s_table_t, vec, i, 0)\n",
-            snt.text, snt.text, snt.text, nsc, snt.text);
-    fprintf(out->fp,
-            "__%stable_as_root(%s)\n",
-            nsc, snt.text);
-    fprintf(out->fp, "\n");
-
-    for (sym = ct->members; sym; sym = sym->link) {
-        current_key_processed = 0;
-        member = (fb_member_t *)sym;
-        is_primary_key = ct->primary_key == member;
-        is_optional = !!(member->flags & fb_fm_optional);
-        print_doc(out, "", member->doc);
-        /*
-         * In flatc, there can at most one key field, and it should be
-         * scalar or string. Here we export all keys using the
-         * <table>_vec_find_by_<fieldname> convention and let the parser deal with
-         * semantics. Keys on unsupported fields are ignored. The first
-         * valid find operation is also mapped to just <table>_vec_find.
-         */
-        symbol_name(&member->symbol, &n, &s);
-        if (member->metadata_flags & fb_f_deprecated) {
-            fprintf(out->fp, "/* Skipping deprecated field: '%s_%.*s' */\n\n", snt.text, n, s);
-            continue;
-        }
-        r = (member->metadata_flags & fb_f_required) != 0;
-        switch (member->type.type) {
-        case vt_scalar_type:
-            tname_ns = scalar_type_ns(member->type.st, nsc);
-            tname = scalar_type_name(member->type.st);
-            tname_prefix = scalar_type_prefix(member->type.st);
-            print_literal(member->type.st, &member->value, literal);
-            if (is_optional) {
-                fprintf(out->fp,
-                    "__%sdefine_scalar_optional_field(%"PRIu64", %s, %.*s, %s%s, %s%s, %s)\n",
-                    nsc, (uint64_t)member->id, snt.text, n, s, nsc, tname_prefix, tname_ns, tname, literal);
-            } else {
-                fprintf(out->fp,
-                    "__%sdefine_scalar_field(%"PRIu64", %s, %.*s, %s%s, %s%s, %s)\n",
-                    nsc, (uint64_t)member->id, snt.text, n, s, nsc, tname_prefix, tname_ns, tname, literal);
-            }
-            if (!out->opts->allow_scan_for_all_fields && (member->metadata_flags & fb_f_key)) {
-                fprintf(out->fp,
-                        "__%sdefine_scan_by_scalar_field(%s, %.*s, %s%s)\n",
-                        nsc, snt.text, n, s, tname_ns, tname);
-            }
-            if (member->metadata_flags & fb_f_key) {
-                if (!is_primary_key) {
-                    fprintf(out->fp, "/* Note: this is not the primary key of this table. */\n");
-                }
-                fprintf(out->fp,     "/* Note: find only works on vectors sorted by this field. */\n");
-                fprintf(out->fp,
-                        "__%sdefine_find_by_scalar_field(%s, %.*s, %s%s)\n",
-                        nsc, snt.text, n, s, tname_ns, tname);
-                if (out->opts->cgen_sort) {
-                    fprintf(out->fp,
-                        "__%sdefine_table_sort_by_scalar_field(%s, %.*s, %s%s)\n",
-                        nsc, snt.text, n, s, tname_ns, tname);
-                }
-                if (is_primary_key) {
-                    fprintf(out->fp,
-                        "__%sdefine_default_find_by_scalar_field(%s, %.*s, %s%s)\n",
-                        nsc, snt.text, n, s, tname_ns, tname);
-                    fprintf(out->fp,
-                        "__%sdefine_default_scan_by_scalar_field(%s, %.*s, %s%s)\n",
-                        nsc, snt.text, n, s, tname_ns, tname);
-                    if (out->opts->cgen_sort) {
-                        fprintf(out->fp,
-                            "#define %s_vec_sort %s_vec_sort_by_%.*s\n",
-                            snt.text, snt.text, n, s);
-                    }
-                }
-                current_key_processed = 1;
-            }
-            break;
-        case vt_vector_type:
-            /* They all use a namespace. */
-            tname = scalar_vector_type_name(member->type.st);
-            tname_ns = nsc;
-            fprintf(out->fp,
-                "__%sdefine_vector_field(%"PRIu64", %s, %.*s, %s%s, %u)\n",
-                nsc, (uint64_t)member->id, snt.text, n, s, tname_ns, tname, r);
-            if (member->nest) {
-                gen_nested_root(out, &member->nest->symbol, &ct->symbol, &member->symbol);
-            }
-            break;
-        case vt_string_type:
-            fprintf(out->fp,
-                "__%sdefine_string_field(%"PRIu64", %s, %.*s, %u)\n",
-                nsc, (uint64_t)member->id, snt.text, n, s, r);
-            if (!out->opts->allow_scan_for_all_fields && (member->metadata_flags & fb_f_key)) {
-                fprintf(out->fp,
-                    "__%sdefine_scan_by_string_field(%s, %.*s)\n",
-                    nsc, snt.text, n, s);
-            }
-            if (member->metadata_flags & fb_f_key) {
-                if (!is_primary_key) {
-                    fprintf(out->fp, "/* Note: this is not the primary key of this table. */\n");
-                }
-                fprintf(out->fp,
-                    "__%sdefine_find_by_string_field(%s, %.*s)\n",
-                    nsc, snt.text, n, s);
-                if (out->opts->cgen_sort) {
-                    fprintf(out->fp,
-                        "__%sdefine_table_sort_by_string_field(%s, %.*s)\n",
-                        nsc, snt.text, n, s);
-                }
-                if (is_primary_key) {
-                    fprintf(out->fp,
-                        "__%sdefine_default_find_by_string_field(%s, %.*s)\n",
-                        nsc, snt.text, n, s);
-                    fprintf(out->fp,
-                        "__%sdefine_default_scan_by_string_field(%s, %.*s)\n",
-                        nsc, snt.text, n, s);
-                    if (out->opts->cgen_sort) {
-                        fprintf(out->fp,
-                            "#define %s_vec_sort %s_vec_sort_by_%.*s\n",
-                            snt.text, snt.text, n, s);
-                    }
-                }
-                current_key_processed = 1;
-            }
-            break;
-        case vt_vector_string_type:
-            fprintf(out->fp,
-                "__%sdefine_vector_field(%"PRIu64", %s, %.*s, %sstring_vec_t, %u)\n",
-                nsc, (uint64_t)member->id, snt.text, n, s, nsc, r);
-            break;
-        case vt_compound_type_ref:
-            fb_compound_name(member->type.ct, &snref);
-            switch (member->type.ct->symbol.kind) {
-            case fb_is_struct:
-                fprintf(out->fp,
-                    "__%sdefine_struct_field(%"PRIu64", %s, %.*s, %s_struct_t, %u)\n",
-                    nsc, (uint64_t)member->id, snt.text, n, s, snref.text, r);
-                break;
-            case fb_is_table:
-                fprintf(out->fp,
-                    "__%sdefine_table_field(%"PRIu64", %s, %.*s, %s_table_t, %u)\n",
-                    nsc, (uint64_t)member->id, snt.text, n, s, snref.text, r);
-                break;
-            case fb_is_enum:
-                print_literal(member->type.ct->type.st, &member->value, literal);
-                if (is_optional) {
-                    fprintf(out->fp,
-                        "__%sdefine_scalar_optional_field(%"PRIu64", %s, %.*s, %s, %s_enum_t, %s)\n",
-                        nsc, (uint64_t)member->id, snt.text, n, s, snref.text, snref.text, literal);
-                } else {
-                    fprintf(out->fp,
-                        "__%sdefine_scalar_field(%"PRIu64", %s, %.*s, %s, %s_enum_t, %s)\n",
-                        nsc, (uint64_t)member->id, snt.text, n, s, snref.text, snref.text, literal);
-                }
-                if (!out->opts->allow_scan_for_all_fields && (member->metadata_flags & fb_f_key)) {
-                    fprintf(out->fp,
-                            "__%sdefine_scan_by_scalar_field(%s, %.*s, %s_enum_t)\n",
-                            nsc, snt.text, n, s, snref.text);
-                }
-                if (member->metadata_flags & fb_f_key) {
-                    if (!is_primary_key) {
-                        fprintf(out->fp, "/* Note: this is not the primary key of this table. */\n");
-                    }
-                    fprintf(out->fp,     "/* Note: find only works on vectors sorted by this field. */\n");
-                    fprintf(out->fp,
-                            "__%sdefine_find_by_scalar_field(%s, %.*s, %s_enum_t)\n",
-                            nsc, snt.text, n, s, snref.text);
-                    if (out->opts->cgen_sort) {
-                        fprintf(out->fp,
-                                "__%sdefine_table_sort_by_scalar_field(%s, %.*s, %s_enum_t)\n",
-                                nsc, snt.text, n, s, snref.text);
-                    }
-                    if (is_primary_key) {
-                        fprintf(out->fp,
-                                "__%sdefine_default_find_by_scalar_field(%s, %.*s, %s_enum_t)\n",
-                                nsc, snt.text, n, s, snref.text);
-                        fprintf(out->fp,
-                                "__%sdefine_default_scan_by_scalar_field(%s, %.*s, %s_enum_t)\n",
-                                nsc, snt.text, n, s, snref.text);
-                        if (out->opts->cgen_sort) {
-                            fprintf(out->fp,
-                                    "#define %s_vec_sort %s_vec_sort_by_%.*s\n",
-                                    snt.text, snt.text, n, s);
-                        }
-                    }
-                    current_key_processed = 1;
-                }
-                break;
-            case fb_is_union:
-                fprintf(out->fp,
-                    "__%sdefine_union_field(%s, %"PRIu64", %s, %.*s, %s, %u)\n",
-                    nsc, nsc, (uint64_t)member->id, snt.text, n, s, snref.text, r);
-                break;
-            default:
-                gen_panic(out, "internal error: unexpected compound type in table during code generation");
-                break;
-            }
-            break;
-        case vt_vector_compound_type_ref:
-            fb_compound_name(member->type.ct, &snref);
-            switch (member->type.ct->symbol.kind) {
-            case fb_is_struct:
-                break;
-            case fb_is_table:
-                break;
-            case fb_is_enum:
-                break;
-            case fb_is_union:
-                break;
-            default:
-                gen_panic(out, "internal error: unexpected vector compound type in table during code generation");
-                break;
-            }
-            if (member->type.ct->symbol.kind == fb_is_union) {
-                fprintf(out->fp,
-                    "__%sdefine_union_vector_field(%s, %"PRIu64", %s, %.*s, %s, %u)\n",
-                    nsc, nsc, (uint64_t)member->id, snt.text, n, s, snref.text, r);
-            } else {
-                fprintf(out->fp,
-                    "__%sdefine_vector_field(%"PRIu64", %s, %.*s, %s_vec_t, %u)\n",
-                    nsc, (uint64_t)member->id, snt.text, n, s, snref.text, r);
-            }
-            break;
-        default:
-            gen_panic(out, "internal error: unexpected table member type during code generation");
-            break;
         }
         if ((member->metadata_flags & fb_f_key) && !current_key_processed) {
             fprintf(out->fp,

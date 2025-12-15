@@ -868,6 +868,24 @@ static void parse_field(fb_parser_t *P, fb_member_t *fld)
         goto fail;
     }
     parse_type(P, &fld->type);
+    // Parse optional endian and bit field extensions
+    fld->endian = 0; // default
+    fld->bit_width = 0; // default
+    if (optional(P, '<')) {
+        t = match(P, LEX_TOK_ID, "expected endian or bit field specifier");
+        if (t && t->text && strncmp(t->text, "little", t->len) == 0) {
+            fld->endian = 1;
+        } else if (t && t->text && strncmp(t->text, "big", t->len) == 0) {
+            fld->endian = 2;
+        } else if (t && t->text && strncmp(t->text, "bit", t->len) == 0) {
+            match(P, ':', "expected ':' after 'bit'");
+            fb_token_t *numtok = match(P, LEX_TOK_INT, "expected bit width integer");
+            if (numtok) {
+                fld->bit_width = atoi(numtok->text);
+            }
+        }
+        advance(P, '>', "expected '>' after endian/bit specifier", 0);
+    }
     if (optional(P, '=')) {
         /*
          * Because types can be named references, we do not check the

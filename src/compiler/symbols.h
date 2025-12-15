@@ -246,6 +246,8 @@ struct fb_member {
      * garbage from a prevous export.
      */
     size_t export_index;
+    uint8_t endian; // 0 = default, 1 = little, 2 = big
+    uint8_t bit_width; // 0 = not a bit field, otherwise number of bits
 };
 
 struct fb_metadata {

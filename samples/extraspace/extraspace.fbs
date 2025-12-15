@@ -1,0 +1,25 @@
+// Sample FlatBuffers schema demonstrating bitfields and per-member endianness
+namespace extraspace;
+
+struct BitEndianDemo {
+  // Default endian (no explicit specifier)
+  a:uint16;
+  // Explicit little endian
+  b:uint16 <little>;
+  // Explicit big endian
+  c:uint16 <big>;
+  // Bitfield: 3 bits
+  d:uint16 <bit:3>;
+  // Bitfield: 6 bits
+  e:uint16 <bit:6>;
+  // Mixed: bitfield with explicit little endian (for demonstration, though not typical)
+  f:uint16 <little> <bit:7>;
+  // Normal field
+  g:int32;
+}
+
+table RootTable {
+  demo:BitEndianDemo;
+}
+
+root_type RootTable;
